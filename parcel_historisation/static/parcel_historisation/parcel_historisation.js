@@ -97,6 +97,20 @@ function resetBFIndex(index_id, serie_id) {
 setupBFIndex("balance-old-bf-index", "balance-old-bf-serie");
 setupBFIndex("balance-new-bf-index", "balance-new-bf-serie");
 
+// Pressing "Enter" in a parcel field (number, index or series) acts as a click on its "OK" button
+function submitOnEnter(input_ids, button_id) {
+  input_ids.forEach(input_id => {
+    document.getElementById(input_id).addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        document.getElementById(button_id).click();
+      }
+    });
+  });
+}
+submitOnEnter(["balance-old-bf", "balance-old-bf-index", "balance-old-bf-serie"], "balance-add-old-bf");
+submitOnEnter(["balance-new-bf", "balance-new-bf-index", "balance-new-bf-serie"], "balance-add-new-bf");
+
 document.getElementById("balance-add-old-bf").onclick = () => {
   let balance_old_bf = document.getElementById("balance-old-bf").value;
   const balance_old_bf_index = document.getElementById("balance-old-bf-index").value.trim().toUpperCase();
