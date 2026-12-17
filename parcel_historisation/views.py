@@ -743,12 +743,12 @@ def run_control(request, cad_no):
     GROUP BY dst.destination
     """
 
-    src = VBalanceSourceNoDest.objects.filter(source__contains=cad_no+"_").all()
+    src = VBalanceSourceNoDest.objects.filter(source__contains=cad_no+"_").order_by(*VBalanceSourceNoDest.tri_numero_suffixe()).all()
     vbalancesourcenodest = []
     for row in src:
         vbalancesourcenodest.append(row.pk)
 
-    dst = VBalanceDestNoSource.objects.filter(destination__contains=cad_no+"_").all()
+    dst = VBalanceDestNoSource.objects.filter(destination__contains=cad_no+"_").order_by(*VBalanceDestNoSource.tri_numero_suffixe()).all()
     vbalancedestnosource = []
     for row in dst:
         vbalancedestnosource.append(row.pk)
