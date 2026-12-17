@@ -97,6 +97,20 @@ function resetBFIndex(index_id, serie_id) {
 setupBFIndex("balance-old-bf-index", "balance-old-bf-serie");
 setupBFIndex("balance-new-bf-index", "balance-new-bf-serie");
 
+// Pressing "Enter" in a parcel field (number, index or series) acts as a click on its "OK" button
+function submitOnEnter(input_ids, button_id) {
+  input_ids.forEach(input_id => {
+    document.getElementById(input_id).addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        document.getElementById(button_id).click();
+      }
+    });
+  });
+}
+submitOnEnter(["balance-old-bf", "balance-old-bf-index", "balance-old-bf-serie"], "balance-add-old-bf");
+submitOnEnter(["balance-new-bf", "balance-new-bf-index", "balance-new-bf-serie"], "balance-add-new-bf");
+
 document.getElementById("balance-add-old-bf").onclick = () => {
   let balance_old_bf = document.getElementById("balance-old-bf").value;
   const balance_old_bf_index = document.getElementById("balance-old-bf-index").value.trim().toUpperCase();
@@ -893,7 +907,7 @@ ph.load_table = () => {
         name: 'Actions',
         sort: false,
         formatter: (cell, row) => {
-          if (row.cells[2].data !== 'A faire') {
+          if (row.cells[2].data == 'Retardé') {
             return new gridjs.h('button', {
               className: 'btn btn-secondary',
               onClick: () => ph.changeStatus(row.cells[4].data, 'free')
@@ -1536,6 +1550,42 @@ ph.run_control = () => {
     });
 }
 
+// Link to a document (plan or designation) served by the download view
+ph.createDocumentLink = (label, path) => {
+  if (!path) {
+    return document.createTextNode('-');
+  }
+  const link = document.createElement('a');
+  link.href = 'download/' + path.split('/').map(encodeURIComponent).join('/');
+  link.download = path.split('/').at(-1);
+  link.innerText = label || path.split('/').at(-1);
+  link.onclick = (event) => event.stopPropagation(); // do not (un)select the row
+  return link;
+};
+
+// Adds the row of a parcel to a control table (BF | Plan | Désignation): if the parcel is in the
+// balance of several plans, the plans and designations are listed on several lines of the same cell
+ph.addControlRow = (table_body, item) => {
+  const row = table_body.insertRow();
+  row.dataset.bf = item.bf;
+  row.insertCell().appendChild(document.createTextNode(item.bf));
+  const plan_cell = row.insertCell();
+  const designation_cell = row.insertCell();
+  if (item.plans.length === 0) {
+    plan_cell.appendChild(document.createTextNode('-'));
+    designation_cell.appendChild(document.createTextNode('-'));
+    return;
+  }
+  item.plans.forEach((plan, i) => {
+    if (i > 0) {
+      plan_cell.appendChild(document.createElement('br'));
+      designation_cell.appendChild(document.createElement('br'));
+    }
+    plan_cell.appendChild(ph.createDocumentLink(plan.plan_link, plan.plan_path));
+    designation_cell.appendChild(ph.createDocumentLink(plan.designation_name, plan.designation_path));
+  });
+};
+
 ph.create_control_tables = (data) => {
   const source = data.sources;
   const destination = data.destination;
@@ -1551,18 +1601,8 @@ ph.create_control_tables = (data) => {
 
   let lastSourceSelectedRow = null;
   let lastDestinationSelectedRow = null;
-  let new_row;
-  let new_cell;
-  source.forEach(element => {
-    new_row = source_table_body.insertRow();
-    new_cell = new_row.insertCell();
-    new_cell.appendChild(document.createTextNode(element));
-  });
-  destination.forEach(element => {
-    new_row = destination_table_body.insertRow();
-    new_cell = new_row.insertCell();
-    new_cell.appendChild(document.createTextNode(element));
-  });
+  source.forEach(item => ph.addControlRow(source_table_body, item));
+  destination.forEach(item => ph.addControlRow(destination_table_body, item));
   source_table.addEventListener('click', (event) => {
     const row = event.target.closest('tr');
     if (!row || row.parentNode.tagName === 'THEAD') return; // Ignore header clicks
@@ -1698,15 +1738,15 @@ ph.parcelState = (type) => {
   let source_bf_list = [];
   let dest_bf_list = [];
   for (let row of selected_source_rows) {
-    source_bf_list.push(row.firstChild.innerText);
+    source_bf_list.push(row.dataset.bf);
   }
   for (let row of selected_dest_rows) {
-    dest_bf_list.push(row.firstChild.innerText);
+    dest_bf_list.push(row.dataset.bf);
   }
-  if ((type === 'origin' || type === 'rp_out') && dest_bf_list > 0) {
+  if ((type === 'origin' || type === 'rp_out') && dest_bf_list.length > 0) {
     alert("Attention, cette action ne peut pas être utilisée avec des BFs qui n'ont pas d'enfants (liste pas prise en compte).")
   }
-  if ((type === 'final' || type === 'rp_in') && source_bf_list > 0) {
+  if ((type === 'final' || type === 'rp_in') && source_bf_list.length > 0) {
     alert("Attention, cette action ne peut pas être utilisée avec des BFs qui n'ont pas de parents (liste pas prise en compte).")
   }
 
