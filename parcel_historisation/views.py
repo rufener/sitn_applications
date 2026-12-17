@@ -734,8 +734,36 @@ def run_control(request, cad_no):
 
     return JsonResponse({
         "operation": cad_no,
-        "sources": vbalancesourcenodest,
-        "destination": vbalancedestnosource}, safe=False)
+        "sources": _bf_with_plans(vbalancesourcenodest, "source"),
+        "destination": _bf_with_plans(vbalancedestnosource, "destination")}, safe=False)
+
+
+def _bf_with_plans(bfs, role):
+    """
+    For each parcel of a control list, gets the plans (and their designation) whose balance
+    contains the parcel as a source (role "source") or a destination (role "destination").
+    Returns [{"bf": "14_123", "plans": [{"plan_link", "plan_path", "designation_name", "designation_path"}, ...]}, ...]
+    in the order of bfs.
+    """
+
+    rows = (
+        Balance.objects.filter(**{f"{role}__in": bfs}, division__plan__isnull=False)
+        .values(role, "division__plan__link", "division__plan__name", "division__plan__designation__name")
+        .distinct()
+        .order_by(role, "division__plan__link")
+    )
+
+    plans_by_bf = {}
+    for row in rows:
+        designation_path = row["division__plan__designation__name"]
+        plans_by_bf.setdefault(row[role], []).append({
+            "plan_link": row["division__plan__link"],
+            "plan_path": row["division__plan__name"],
+            "designation_name": pathlib.PurePosixPath(designation_path.replace("\\", "/")).stem if designation_path else None,
+            "designation_path": designation_path,
+        })
+
+    return [{"bf": bf, "plans": plans_by_bf.get(bf, [])} for bf in bfs]
 
 
 @permission_required("parcel_historisation.view_designation", raise_exception=True)

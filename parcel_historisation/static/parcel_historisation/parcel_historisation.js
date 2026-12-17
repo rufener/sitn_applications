@@ -1550,6 +1550,42 @@ ph.run_control = () => {
     });
 }
 
+// Link to a document (plan or designation) served by the download view
+ph.createDocumentLink = (label, path) => {
+  if (!path) {
+    return document.createTextNode('-');
+  }
+  const link = document.createElement('a');
+  link.href = 'download/' + path.split('/').map(encodeURIComponent).join('/');
+  link.download = path.split('/').at(-1);
+  link.innerText = label || path.split('/').at(-1);
+  link.onclick = (event) => event.stopPropagation(); // do not (un)select the row
+  return link;
+};
+
+// Adds the row of a parcel to a control table (BF | Plan | Désignation): if the parcel is in the
+// balance of several plans, the plans and designations are listed on several lines of the same cell
+ph.addControlRow = (table_body, item) => {
+  const row = table_body.insertRow();
+  row.dataset.bf = item.bf;
+  row.insertCell().appendChild(document.createTextNode(item.bf));
+  const plan_cell = row.insertCell();
+  const designation_cell = row.insertCell();
+  if (item.plans.length === 0) {
+    plan_cell.appendChild(document.createTextNode('-'));
+    designation_cell.appendChild(document.createTextNode('-'));
+    return;
+  }
+  item.plans.forEach((plan, i) => {
+    if (i > 0) {
+      plan_cell.appendChild(document.createElement('br'));
+      designation_cell.appendChild(document.createElement('br'));
+    }
+    plan_cell.appendChild(ph.createDocumentLink(plan.plan_link, plan.plan_path));
+    designation_cell.appendChild(ph.createDocumentLink(plan.designation_name, plan.designation_path));
+  });
+};
+
 ph.create_control_tables = (data) => {
   const source = data.sources;
   const destination = data.destination;
@@ -1565,18 +1601,8 @@ ph.create_control_tables = (data) => {
 
   let lastSourceSelectedRow = null;
   let lastDestinationSelectedRow = null;
-  let new_row;
-  let new_cell;
-  source.forEach(element => {
-    new_row = source_table_body.insertRow();
-    new_cell = new_row.insertCell();
-    new_cell.appendChild(document.createTextNode(element));
-  });
-  destination.forEach(element => {
-    new_row = destination_table_body.insertRow();
-    new_cell = new_row.insertCell();
-    new_cell.appendChild(document.createTextNode(element));
-  });
+  source.forEach(item => ph.addControlRow(source_table_body, item));
+  destination.forEach(item => ph.addControlRow(destination_table_body, item));
   source_table.addEventListener('click', (event) => {
     const row = event.target.closest('tr');
     if (!row || row.parentNode.tagName === 'THEAD') return; // Ignore header clicks
@@ -1712,10 +1738,10 @@ ph.parcelState = (type) => {
   let source_bf_list = [];
   let dest_bf_list = [];
   for (let row of selected_source_rows) {
-    source_bf_list.push(row.firstChild.innerText);
+    source_bf_list.push(row.dataset.bf);
   }
   for (let row of selected_dest_rows) {
-    dest_bf_list.push(row.firstChild.innerText);
+    dest_bf_list.push(row.dataset.bf);
   }
   if ((type === 'origin' || type === 'rp_out') && dest_bf_list > 0) {
     alert("Attention, cette action ne peut pas être utilisée avec des BFs qui n'ont pas d'enfants (liste pas prise en compte).")
