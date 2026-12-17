@@ -893,7 +893,7 @@ ph.load_table = () => {
         name: 'Actions',
         sort: false,
         formatter: (cell, row) => {
-          if (row.cells[2].data !== 'A faire') {
+          if (row.cells[2].data == 'Retardé') {
             return new gridjs.h('button', {
               className: 'btn btn-secondary',
               onClick: () => ph.changeStatus(row.cells[4].data, 'free')
