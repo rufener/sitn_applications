@@ -1743,10 +1743,10 @@ ph.parcelState = (type) => {
   for (let row of selected_dest_rows) {
     dest_bf_list.push(row.dataset.bf);
   }
-  if ((type === 'origin' || type === 'rp_out') && dest_bf_list > 0) {
+  if ((type === 'origin' || type === 'rp_out') && dest_bf_list.length > 0) {
     alert("Attention, cette action ne peut pas être utilisée avec des BFs qui n'ont pas d'enfants (liste pas prise en compte).")
   }
-  if ((type === 'final' || type === 'rp_in') && source_bf_list > 0) {
+  if ((type === 'final' || type === 'rp_in') && source_bf_list.length > 0) {
     alert("Attention, cette action ne peut pas être utilisée avec des BFs qui n'ont pas de parents (liste pas prise en compte).")
   }
 
