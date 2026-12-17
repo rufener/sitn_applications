@@ -62,6 +62,7 @@ class OperationSerializer(serializers.ModelSerializer):
         types["art35_check"] = True if 3 in other else False
         types["other_check"] = True if 4 in other else False
         types["ppe_check"] = True if 5 in other else False
+        types["rp_check"] = True if 6 in other else False
 
         div_test = DivisonReunion.objects.filter(operation_id=obj.id).exists()
         types["div_check"] = True if div_test is True else False
