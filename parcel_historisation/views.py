@@ -195,6 +195,12 @@ def submit_saisie(request):
     has_div = False
     plan = Plan.objects.get(pk=data["id"])
 
+    # optional base parcels of the operations "Cadastration", "PPE", "Servitude", "art. 35" and "Autre"
+    try:
+        base_bfs = _clean_base_bfs(data.get("base_bfs"))
+    except ValueError as err:
+        return JsonResponse({"submitted": False, "error": str(err)}, status=400)
+
     if data["delayed_check"] is True:
         state = State.objects.get(pk=3)
         plan.state = state
@@ -235,22 +241,22 @@ def submit_saisie(request):
 
 
     if data["cad_check"] is True:
-        other = OtherOperation(operation=op, type=1)
+        other = OtherOperation(operation=op, type=1, bfs_list=base_bfs)
         if not OtherOperation.objects.filter(operation=other.operation, type=other.type).exists():
             other.save()
 
     if data["serv_check"] is True:
-        other = OtherOperation(operation=op, type=2)
+        other = OtherOperation(operation=op, type=2, bfs_list=base_bfs)
         if not OtherOperation.objects.filter(operation=other.operation, type=other.type).exists():
             other.save()
 
     if data["art35_check"] is True:
-        other = OtherOperation(operation=op, type=3)
+        other = OtherOperation(operation=op, type=3, bfs_list=base_bfs)
         if not OtherOperation.objects.filter(operation=other.operation, type=other.type).exists():
             other.save()
 
     if data["ppe_check"] is True:
-        other = OtherOperation(operation=op, type=5)
+        other = OtherOperation(operation=op, type=5, bfs_list=base_bfs)
         if not OtherOperation.objects.filter(operation=other.operation, type=other.type).exists():
             other.save()
 
@@ -260,7 +266,7 @@ def submit_saisie(request):
             other.save()
 
     if data["other_check"] is True:
-        other = OtherOperation(operation=op, type=4)
+        other = OtherOperation(operation=op, type=4, bfs_list=base_bfs)
         if not OtherOperation.objects.filter(operation=other.operation, type=other.type).exists():
             other.save()
 
@@ -284,6 +290,22 @@ def submit_saisie(request):
 
 # Parcel label: "<cadastre>_<number>" with an optional one-letter index, e.g. "14_1235" or "14_1234A"
 PARCEL_LABEL_RE = re.compile(r"^(\d+)_(\d+)([A-Za-z]?)$")
+
+
+def _clean_base_bfs(bfs):
+    """
+    Base parcels of an operation other than a division: labels "<cadastre>_<number>[index]",
+    normalized, without duplicates, in their order of entry. Returns None if there is none (optional).
+    Raises ValueError if a label is not a parcel label.
+    """
+    cleaned = []
+    for bf in bfs or []:
+        label = _normalize_parcel(bf)
+        if not PARCEL_LABEL_RE.match(label):
+            raise ValueError(f"Bien-fonds de base invalide : {bf}")
+        if label not in cleaned:
+            cleaned.append(label)
+    return cleaned or None
 
 
 def _normalize_parcel(label):
