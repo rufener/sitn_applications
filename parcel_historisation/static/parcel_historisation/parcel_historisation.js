@@ -1660,6 +1660,10 @@ ph.run_control = () => {
   fetch(`run_control/${ph.activecadastre}`)
     .then((response) => response.json())
     .then((data) => {
+      // the Infolica parcels status check failed: warn the user, the control lists are displayed anyway
+      if (data.warning) {
+        ph.showErrorMessage(title="Attention !", body=`⚠️ ${data.warning}`, delay=10000);
+      }
       ph.create_control_tables(data);
     })
     .catch((err) => {

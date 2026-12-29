@@ -14,7 +14,9 @@ from openpyxl.utils import get_column_letter
 from io import BytesIO
 
 import json
+import logging
 import pathlib
+import requests
 import datetime
 import re
 
@@ -22,6 +24,15 @@ from parcel_historisation.models import Plan, Designation, Operation, OtherOpera
 from parcel_historisation.models import PUBLIC_DOMAINS
 from parcel_historisation.models import VBalanceSourceNoDest, VBalanceDestNoSource, ParcelsRp, ParcelsOrigin
 from parcel_historisation.serializers import PlanSerializer, OperationSerializer, BalanceSerializer
+
+logger = logging.getLogger(__name__)
+
+# Infolica parcels status check: (connect, read) timeouts in seconds, lower than the gunicorn
+# worker timeout (60 s, see startup.sh) so that a slow call ends in an error message, not a killed worker
+INFOLICA_CHECK_BF_STATUS_TIMEOUT = (5, 50)
+INFOLICA_CHECK_BF_STATUS_ERROR = (
+    "La fonction de contrôle de l'état des biens-fonds dans Infolica ne s'est pas déroulée correctement."
+)
 
 # lower-case name -> name stored in DB ("dpcom" -> "DPcom")
 _PUBLIC_DOMAINS_BY_KEY = {name.lower(): name for name in PUBLIC_DOMAINS}
@@ -767,6 +778,12 @@ def run_control(request, cad_no):
     Before that, the parcels of (1) known as RP or original parcels are tagged (_pre_control)
     """
 
+    # Check parcel status in Infolica
+    # synchronous call: the control below must only run once Infolica has finished;
+    # on error, a message is returned to the user but the control goes on
+    warning = _check_infolica_bf_status(cad_no)
+
+
     src = VBalanceSourceNoDest.objects.filter(source__startswith=cad_no+"_").order_by(*VBalanceSourceNoDest.tri_numero_suffixe())
     vbalancesourcenodest = [row.pk for row in src]
 
@@ -781,8 +798,31 @@ def run_control(request, cad_no):
 
     return JsonResponse({
         "operation": cad_no,
+        "warning": warning,
         "sources": _bf_with_plans(vbalancesourcenodest, "source"),
         "destination": _bf_with_plans(vbalancedestnosource, "destination")}, safe=False)
+
+
+def _check_infolica_bf_status(cad_no):
+    """
+    Calls (synchronously: waits for the response) the Infolica URL which checks the parcels status
+    (environment variable INFOLICA_CHECK_BF_STATUS_URL, an optional "{cad_no}" is replaced by the
+    cadastre number).
+    Returns None if the call succeeded, otherwise the error message to display (the error is logged).
+    """
+    url = settings.INFOLICA_CHECK_BF_STATUS_URL
+    if not url:
+        logger.error("Infolica parcels status check: INFOLICA_CHECK_BF_STATUS_URL is not defined")
+        return INFOLICA_CHECK_BF_STATUS_ERROR
+
+    try:
+        response = requests.get(url.replace("{cad_no}", str(cad_no)), timeout=INFOLICA_CHECK_BF_STATUS_TIMEOUT)
+        response.raise_for_status()
+    except requests.RequestException as err:
+        logger.error("Infolica parcels status check failed (cadastre %s): %s", cad_no, err)
+        return INFOLICA_CHECK_BF_STATUS_ERROR
+
+    return None
 
 
 def _pre_control(cad_no, bfs):
