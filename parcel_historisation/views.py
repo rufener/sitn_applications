@@ -20,7 +20,7 @@ import re
 
 from parcel_historisation.models import Plan, Designation, Operation, OtherOperation, State, DivisonReunion, Balance
 from parcel_historisation.models import PUBLIC_DOMAINS
-from parcel_historisation.models import VBalanceSourceNoDest, VBalanceDestNoSource
+from parcel_historisation.models import VBalanceSourceNoDest, VBalanceDestNoSource, ParcelsRp, ParcelsOrigin
 from parcel_historisation.serializers import PlanSerializer, OperationSerializer, BalanceSerializer
 
 # lower-case name -> name stored in DB ("dpcom" -> "DPcom")
@@ -763,14 +763,18 @@ def run_control(request, cad_no):
     WHERE src.source is null
     AND dst.destination like '14_%'
     GROUP BY dst.destination
+
+    Before that, the parcels of (1) known as RP or original parcels are tagged (_pre_control)
     """
 
-    src = VBalanceSourceNoDest.objects.filter(source__contains=cad_no+"_").order_by(*VBalanceSourceNoDest.tri_numero_suffixe()).all()
-    vbalancesourcenodest = []
-    for row in src:
-        vbalancesourcenodest.append(row.pk)
+    src = VBalanceSourceNoDest.objects.filter(source__startswith=cad_no+"_").order_by(*VBalanceSourceNoDest.tri_numero_suffixe())
+    vbalancesourcenodest = [row.pk for row in src]
 
-    dst = VBalanceDestNoSource.objects.filter(destination__contains=cad_no+"_").order_by(*VBalanceDestNoSource.tri_numero_suffixe()).all()
+    if _pre_control(cad_no, vbalancesourcenodest):
+        # the tagged parcels now have a source: run the query again
+        vbalancesourcenodest = [row.pk for row in src.all()]
+
+    dst = VBalanceDestNoSource.objects.filter(destination__startswith=cad_no+"_").order_by(*VBalanceDestNoSource.tri_numero_suffixe()).all()
     vbalancedestnosource = []
     for row in dst:
         vbalancedestnosource.append(row.pk)
@@ -779,6 +783,47 @@ def run_control(request, cad_no):
         "operation": cad_no,
         "sources": _bf_with_plans(vbalancesourcenodest, "source"),
         "destination": _bf_with_plans(vbalancedestnosource, "destination")}, safe=False)
+
+
+def _pre_control(cad_no, bfs):
+    """
+    Tags the parcels without parent (bfs) of the cadastre which are already known, by creating
+    the same balance row as submit_control (source "origin", destination = parcel):
+    - number within an interval of ParcelsRp (bounds included): source_rp
+    - number lower than last_bf_nb of ParcelsOrigin: source_origin
+    A parcel which meets both conditions gets a single row with both flags.
+    The index letter is ignored ("14_1234A" -> 1234).
+    Returns True if at least one parcel has been tagged.
+    """
+
+    # only the parcel labels of the cadastre (no public domain, RP, ...)
+    numbers = {}
+    for bf in bfs:
+        match = PARCEL_LABEL_RE.match(bf)
+        if match and match.group(1) == cad_no:
+            numbers[bf] = int(match.group(2))
+
+    if not numbers:
+        return False
+
+    rp_intervals = list(ParcelsRp.objects.filter(cadastre=cad_no).values_list("rp_start_nb", "rp_end_nb"))
+    last_bf_nbs = list(ParcelsOrigin.objects.filter(cadastre=cad_no).values_list("last_bf_nb", flat=True))
+
+    balances = []
+    for bf, number in numbers.items():
+        is_rp = any(start <= number <= end for start, end in rp_intervals)
+        is_origin = any(number <= last_bf_nb for last_bf_nb in last_bf_nbs)
+        if is_rp or is_origin:
+            balances.append(Balance(
+                source="origin",
+                destination=bf,
+                source_rp=is_rp or None,
+                source_origin=is_origin or None,
+            ))
+
+    Balance.objects.bulk_create(balances)
+
+    return bool(balances)
 
 
 def _bf_with_plans(bfs, role):
