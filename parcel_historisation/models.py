@@ -136,3 +136,18 @@ class VBalanceDestNoSource(models.Model):
             output_field=CharField(),
         )
         return [numero, lettre]
+
+
+class ParcelsRp(models.Model):
+    cadastre = models.IntegerField()
+    rp_start_nb = models.IntegerField()
+    rp_end_nb = models.IntegerField()
+    class Meta:
+        db_table = 'parcel_historisation\".\"parcels_rp'
+
+
+class ParcelsOrigin(models.Model):
+    cadastre = models.IntegerField()
+    last_bf_nb = models.IntegerField()
+    class Meta:
+        db_table = 'parcel_historisation\".\"parcels_origin'
